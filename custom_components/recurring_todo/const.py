@@ -36,6 +36,10 @@ ACTION_LATER = "LATER"
 ACTION_SKIP = "SKIP"
 
 NOTIFICATION_ACTION_EVENT = "mobile_app_notification_action"
+# Android only: sent when a notification is swiped away or cleared with "clear all".
+NOTIFICATION_CLEARED_EVENT = "mobile_app_notification_cleared"
+# History / event action for a swiped-away notification.
+ACTION_DISMISS = "dismiss"
 EVENT_ACTION_HANDLED = f"{DOMAIN}_action"
 
 SERVICE_ADD_TASK = "add_task"

@@ -181,3 +181,66 @@ async def test_later_per_task(hass: HomeAssistant, entry, notify_calls, freezer,
         "task": {"name": "Big", "frequency": "daily", "later_minutes": 20000},
     })
     assert not r["success"]
+
+
+async def _swipe(hass, call, user=None):
+    """Android sends this when a notification is swiped away."""
+    hass.bus.async_fire(
+        "mobile_app_notification_cleared",
+        {"tag": call.data["data"]["tag"], "message": call.data["message"]},
+        context=Context(user_id=user.id if user else None),
+    )
+    await hass.async_block_till_done()
+
+
+async def test_swipe_is_recorded(hass: HomeAssistant, entry, notify_calls, freezer):
+    sam = MockUser(name="Sam").add_to_hass(hass)
+    manager = entry.runtime_data
+    events = []
+    hass.bus.async_listen(f"{DOMAIN}_action", events.append)
+    task = await manager.async_add_task({"name": "Bins", "frequency": "daily"})
+    await manager.async_run_task(task["task_id"])
+    await hass.async_block_till_done()
+
+    freezer.tick(timedelta(minutes=3))
+    await _swipe(hass, notify_calls[0], sam)
+
+    assert [(h["action"], h["user"], h["response_seconds"]) for h in manager.history] == [("dismiss", "Sam", 180)]
+    assert events[-1].data["action"] == "dismiss" and events[-1].data["user"] == "Sam"
+    # A swipe is not an answer: the item stays open and can still be answered
+    assert (await items(hass))[0]["status"] == "needs_action"
+    assert "tag" in notify_calls[0].data["data"]
+
+    # Pressing a button removes the notification on the phones; that is not a swipe
+    freezer.tick(timedelta(minutes=1))
+    await _press(hass, notify_calls[0], 0)
+    await _swipe(hass, notify_calls[0])
+    assert [h["action"] for h in manager.history] == ["dismiss", "done"]
+
+    # Unknown tags and other lists' notifications are ignored
+    hass.bus.async_fire("mobile_app_notification_cleared", {"tag": "RTODO_doesnotexist"})
+    hass.bus.async_fire("mobile_app_notification_cleared", {"tag": "something_else"})
+    hass.bus.async_fire("mobile_app_notification_cleared", {})
+    await hass.async_block_till_done()
+    assert len(manager.history) == 2
+
+
+async def test_swipe_after_later_reminder(hass: HomeAssistant, entry, notify_calls, freezer):
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    manager = entry.runtime_data
+    task = await manager.async_add_task({"name": "Plants", "frequency": "daily"})
+    await manager.async_run_task(task["task_id"])
+    await hass.async_block_till_done()
+    await _press(hass, notify_calls[0], 1)  # Later (30 min)
+    await _swipe(hass, notify_calls[0])  # the phone drops it right away: not a swipe
+    assert [h["action"] for h in manager.history] == ["later"]
+
+    freezer.tick(timedelta(minutes=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    reminder = [c for c in notify_calls if c.data["message"] == "Plants"][-1]
+    freezer.tick(timedelta(minutes=5))
+    await _swipe(hass, reminder)
+    assert [h["action"] for h in manager.history] == ["later", "dismiss"]
+    assert manager.history[-1]["response_seconds"] == 5 * 60

@@ -19,6 +19,7 @@ const ACTIONS = {
   done: { label: "Done", verb: "marked", tail: "as done", icon: "check" },
   later: { label: "Later", verb: "snoozed", tail: "", icon: "clock" },
   skip: { label: "Not doing", verb: "skipped", tail: "", icon: "close" },
+  dismiss: { label: "Dismissed", verb: "swiped away", tail: "", icon: "bellOff" },
 };
 
 const esc = (s) =>
@@ -459,9 +460,14 @@ class RecurringTodoPanel extends HTMLElement {
 
   _historyView(list, tabs) {
     const all = this._history;
-    const counts = { done: 0, later: 0, skip: 0 };
+    const counts = { done: 0, later: 0, skip: 0, dismiss: 0 };
     all.forEach((h) => counts[h.action] !== undefined && counts[h.action]++);
-    const times = all.map((h) => h.response_seconds).filter((x) => x != null).sort((a, b) => a - b);
+    // Only button presses count as answers; a swipe is not one.
+    const times = all
+      .filter((h) => h.action !== "dismiss")
+      .map((h) => h.response_seconds)
+      .filter((x) => x != null)
+      .sort((a, b) => a - b);
     const median = times.length ? times[Math.floor(times.length / 2)] : null;
     const isAdmin = !!this._hass?.user?.is_admin;
 
@@ -482,10 +488,10 @@ class RecurringTodoPanel extends HTMLElement {
 
     if (!all.length) {
       return `${header}${tabs}<div class="empty">${icon("history")}<h2>No reactions yet</h2>
-        <p class="muted">When someone presses Done, Later or Not doing on a notification, it shows up here with who pressed it and when.</p></div>`;
+        <p class="muted">When someone presses Done, Later or Not doing on a notification, or swipes it away on Android, it shows up here with who did it and when.</p></div>`;
     }
 
-    const filters = ["all", "done", "later", "skip"]
+    const filters = ["all", "done", "later", "skip", ...(counts.dismiss ? ["dismiss"] : [])]
       .map((f) => {
         const n = f === "all" ? all.length : counts[f];
         const label = f === "all" ? "All" : ACTIONS[f].label;
@@ -517,6 +523,7 @@ class RecurringTodoPanel extends HTMLElement {
     const meta = [this._clockText(h.time)];
     if (h.device) meta.push(`on ${esc(h.device)}`);
     if (h.response_seconds != null) meta.push(esc(this._responseText(h.response_seconds)));
+    if (h.action === "dismiss" && h.note !== "not_on_list") meta.push("item stayed open");
     if (h.note === "not_on_list") meta.push("was already off the list");
     return `
       <div class="event">
@@ -1104,6 +1111,7 @@ const STYLES = `
   .badge.done { background: color-mix(in srgb, var(--success-color, #43a047) 16%, transparent); color: var(--success-color, #43a047); }
   .badge.later { background: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); color: var(--warning-color, #ffa600); }
   .badge.skip { background: var(--rt-input-bg); color: var(--rt-muted); }
+  .badge.dismiss { background: transparent; color: var(--rt-muted); border: 1.5px dashed var(--rt-divider); }
   .ev-main { min-width: 0; flex: 1; }
   .ev-title { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
   .ev-title b { font-weight: 600; }

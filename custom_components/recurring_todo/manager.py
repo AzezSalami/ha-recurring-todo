@@ -15,6 +15,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    ACTION_DISMISS,
     ACTION_DONE,
     ACTION_LATER,
     ACTION_PREFIX,
@@ -28,6 +29,7 @@ from .const import (
     FREQ_WEEKLY,
     MAX_LATER_MINUTES,
     NOTIFICATION_ACTION_EVENT,
+    NOTIFICATION_CLEARED_EVENT,
 )
 from .recurrence import next_occurrence
 
@@ -92,6 +94,9 @@ class RecurringTodoManager:
         self.history: list[dict[str, Any]] = []
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[CALLBACK_TYPE] = []
+        # uid -> time (timestamp) we (or a button press) removed its notification;
+        # a "cleared" event right after that is not someone swiping it away.
+        self._cleared_by_us: dict[str, float] = {}
 
     # ------------------------------------------------------------------ setup
     @property
@@ -153,6 +158,11 @@ class RecurringTodoManager:
         self._unsubs.append(
             self.hass.bus.async_listen(
                 NOTIFICATION_ACTION_EVENT, self._async_handle_action
+            )
+        )
+        self._unsubs.append(
+            self.hass.bus.async_listen(
+                NOTIFICATION_CLEARED_EVENT, self._async_handle_cleared
             )
         )
         # Catch up on anything missed while Home Assistant was off.
@@ -432,6 +442,7 @@ class RecurringTodoManager:
         self, uid: str, services: list[str] | None = None
     ) -> None:
         # Clear it on every phone it went to, plus the list's default ones.
+        self._mark_cleared_by_us(uid)
         targets = _clean_services([*(services or []), *self.notify_services])
         for service in targets:
             name = service.removeprefix("notify.")
@@ -458,6 +469,9 @@ class RecurringTodoManager:
         _, act, uid = parts
         if act not in (ACTION_DONE, ACTION_LATER, ACTION_SKIP):
             return
+        if self.get_item(uid) is not None or uid in self.notified:
+            # The phone removes the notification after a button press.
+            self._mark_cleared_by_us(uid)
         item = self.get_item(uid)
         sent = self.notified.get(uid)
         if item is None and sent is None:
@@ -518,6 +532,57 @@ class RecurringTodoManager:
                 "entry_id": self.entry.entry_id,
                 "entity_id": self.entity_id,
                 "action": act.lower(),
+                "item": summary,
+                "uid": uid,
+                "task_id": task_id,
+                "user_id": record["user_id"],
+                "user": record["user"],
+                "device": record["device"],
+            },
+            context=event.context,
+        )
+
+    # ------------------------------------------------------------- dismissals
+    CLEARED_GRACE_SECONDS = 30
+
+    def _mark_cleared_by_us(self, uid: str) -> None:
+        now = dt_util.utcnow().timestamp()
+        self._cleared_by_us[uid] = now
+        # Forget old marks.
+        for key, at in list(self._cleared_by_us.items()):
+            if now - at > self.CLEARED_GRACE_SECONDS:
+                del self._cleared_by_us[key]
+
+    async def _async_handle_cleared(self, event: Event) -> None:
+        """Record a notification someone swiped away (Android only).
+
+        The item stays open: a swipe is not an answer.
+        """
+        tag = str(event.data.get("tag") or "")
+        prefix = f"{ACTION_PREFIX}_"
+        if not tag.startswith(prefix):
+            return
+        uid = tag[len(prefix):]
+        sent = self.notified.get(uid)
+        if sent is None:
+            return  # not ours, or already answered
+        at = self._cleared_by_us.get(uid)
+        if at is not None and dt_util.utcnow().timestamp() - at <= self.CLEARED_GRACE_SECONDS:
+            return  # removed by a button press or by us, not swiped
+        item = self.get_item(uid)
+        summary = item["summary"] if item else sent["summary"]
+        task_id = item.get("task_id") if item else sent.get("task_id")
+        record = await self._async_record(
+            event, ACTION_DISMISS.upper(), uid, summary, task_id, sent.get("sent_at"),
+            note=None if item else "not_on_list",
+        )
+        await self._async_changed()
+        self.hass.bus.async_fire(
+            EVENT_ACTION_HANDLED,
+            {
+                "entry_id": self.entry.entry_id,
+                "entity_id": self.entity_id,
+                "action": ACTION_DISMISS,
                 "item": summary,
                 "uid": uid,
                 "task_id": task_id,

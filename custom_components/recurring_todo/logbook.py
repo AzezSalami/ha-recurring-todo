@@ -18,6 +18,7 @@ VERBS = {
     "done": "marked “{item}” as done",
     "later": "asked to be reminded about “{item}” later",
     "skip": "chose not to do “{item}”",
+    "dismiss": "swiped away the reminder for “{item}”",
 }
 
 
