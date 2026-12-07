@@ -30,10 +30,12 @@ from .const import (
     ATTR_WEEKDAYS,
     CONF_LATER_MINUTES,
     CONF_NOTIFY_SERVICES,
+    DEFAULT_LABELS,
     DEFAULT_LATER_MINUTES,
     DOMAIN,
     FREQ_WEEKLY,
     FREQUENCIES,
+    MAX_LABEL_LENGTH,
     WEEKDAYS,
 )
 from .manager import available_notify_services
@@ -55,8 +57,17 @@ def _notify_selector(hass: HomeAssistant) -> selector.SelectSelector:
     )
 
 
-def _settings_schema(hass: HomeAssistant, defaults: dict[str, Any]) -> dict:
-    return {
+def _label_field(key: str, defaults: dict[str, Any]):
+    # Shown filled in, but clearing the field goes back to the default word.
+    return vol.Optional(
+        key, description={"suggested_value": defaults.get(key) or DEFAULT_LABELS[key]}
+    )
+
+
+def _settings_schema(
+    hass: HomeAssistant, defaults: dict[str, Any], labels: bool = False
+) -> dict:
+    schema = {
         vol.Optional(
             CONF_NOTIFY_SERVICES, default=defaults.get(CONF_NOTIFY_SERVICES, [])
         ): _notify_selector(hass),
@@ -70,13 +81,24 @@ def _settings_schema(hass: HomeAssistant, defaults: dict[str, Any]) -> dict:
             )
         ),
     }
+    if labels:
+        text = selector.TextSelector(selector.TextSelectorConfig())
+        for key in DEFAULT_LABELS:
+            schema[_label_field(key, defaults)] = text
+    return schema
 
 
 def _clean_settings(user_input: dict[str, Any]) -> dict[str, Any]:
-    return {
+    settings = {
         CONF_NOTIFY_SERVICES: list(user_input.get(CONF_NOTIFY_SERVICES, [])),
         CONF_LATER_MINUTES: int(user_input.get(CONF_LATER_MINUTES, DEFAULT_LATER_MINUTES)),
     }
+    for key, default in DEFAULT_LABELS.items():
+        value = user_input.get(key)
+        value = " ".join(str(value or "").split())[:MAX_LABEL_LENGTH]
+        if value and value != default:
+            settings[key] = value  # empty or unchanged = the default word
+    return settings
 
 
 def _task_schema(hass: HomeAssistant) -> vol.Schema:
@@ -261,5 +283,7 @@ class RecurringTodoOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(data=_clean_settings(user_input))
-        schema = vol.Schema(_settings_schema(self.hass, dict(self.config_entry.options)))
+        schema = vol.Schema(
+            _settings_schema(self.hass, dict(self.config_entry.options), labels=True)
+        )
         return self.async_show_form(step_id="settings", data_schema=schema)

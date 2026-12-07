@@ -4,6 +4,16 @@ DOMAIN = "recurring_todo"
 
 CONF_NOTIFY_SERVICES = "notify_services"
 CONF_LATER_MINUTES = "later_minutes"
+# Words on the notification buttons (per list).
+CONF_LABEL_DONE = "label_done"
+CONF_LABEL_LATER = "label_later"
+CONF_LABEL_SKIP = "label_skip"
+DEFAULT_LABELS = {
+    CONF_LABEL_DONE: "Done",
+    CONF_LABEL_LATER: "Later",
+    CONF_LABEL_SKIP: "Not doing",
+}
+MAX_LABEL_LENGTH = 40
 
 DEFAULT_LATER_MINUTES = 60
 

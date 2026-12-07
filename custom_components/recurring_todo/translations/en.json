@@ -88,7 +88,16 @@
         "title": "Notification settings",
         "data": {
           "notify_services": "Send notifications to",
-          "later_minutes": "\"Later\" reminds again after"
+          "later_minutes": "\"Later\" reminds again after",
+          "label_done": "Text on the \"Done\" button",
+          "label_later": "Text on the \"Later\" button",
+          "label_skip": "Text on the \"Not doing\" button"
+        },
+        "description": "Applies to every task in this list unless the task sets its own devices or \"Later\" delay.",
+        "data_description": {
+          "label_done": "Marks the item as done. Leave empty for \"Done\".",
+          "label_later": "Reminds again after the delay above. Leave empty for \"Later\".",
+          "label_skip": "Removes the item from the list. Leave empty for \"Not doing\"."
         }
       }
     },

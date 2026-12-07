@@ -49,6 +49,9 @@ What the fields mean:
 - **"Later" reminds again after**: *List default* uses the delay set for the list (60 min unless you changed it). Pick 15 min, 30 min, 1 h, 2 h or 4 h, or *Other…* for any time from 1 minute to 7 days, e.g. 10 min for the laundry and 1 day for the air filter.
 - **Send to**: *List default* sends to the devices you picked when you set up the list. *Choose devices* sends this task only to the devices you tick, e.g. the cat-feeding reminder to one phone and the bins to everyone. Each card shows where its notifications go.
 
+### Changing the button words
+**Settings → Devices & Services → Recurring To-do → Configure → Notification settings** has a text field for each button. Type your own words, e.g. *Klaar* / *Straks* / *Vandaag niet*, or *Fed the cat* / *In 10 min* / *Skip*. Leave a field empty to go back to the default (*Done*, *Later*, *Not doing*). Each list has its own words. They're used for new notifications, and the Recurring To-do page uses them too. Notifications already on a phone keep their old words, but their buttons still work.
+
 ### Who did what: the History tab
 The **History** tab on the Recurring To-do page lists every press of **Done**, **Later** and **Not doing**, and every notification swiped away on Android, newest first and grouped by day:
 

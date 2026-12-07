@@ -75,6 +75,11 @@ def ws_lists(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
             "task_count": len(entry.runtime_data.tasks),
             "notify_services": entry.runtime_data.notify_services,
             "later_minutes": entry.runtime_data.later_minutes,
+            "labels": {
+                "done": entry.runtime_data.labels["label_done"],
+                "later": entry.runtime_data.labels["label_later"],
+                "skip": entry.runtime_data.labels["label_skip"],
+            },
         }
         for entry in hass.config_entries.async_entries(DOMAIN)
         if entry.state is ConfigEntryState.LOADED

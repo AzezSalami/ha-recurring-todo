@@ -19,7 +19,8 @@ async def test_ws_create_edit_run_delete(hass: HomeAssistant, entry, hass_ws_cli
     assert r["success"]
     assert r["result"] == [
         {"entry_id": entry.entry_id, "title": "Chores", "entity_id": ENTITY, "task_count": 0,
-         "notify_services": ["notify.mobile_app_phone"], "later_minutes": 30}
+         "notify_services": ["notify.mobile_app_phone"], "later_minutes": 30,
+         "labels": {"done": "Done", "later": "Later", "skip": "Not doing"}}
     ]
 
     # Create
@@ -187,3 +188,43 @@ async def test_add_task_service_with_devices(hass: HomeAssistant, entry):
     )
     tid = resp[ENTITY]["task_id"]
     assert entry.runtime_data.tasks[tid]["notify_services"] == ["notify.mobile_app_tablet"]
+
+
+async def test_button_words(hass: HomeAssistant, entry, notify_calls, hass_ws_client):
+    """Each list can use its own words on the notification buttons."""
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "settings"})
+    assert r["step_id"] == "settings"
+    r = await hass.config_entries.options.async_configure(
+        r["flow_id"],
+        {"notify_services": ["notify.mobile_app_phone"], "later_minutes": 30,
+         "label_done": "  Klaar ", "label_later": "Snooze   it", "label_skip": ""},
+    )
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()  # settings changed -> the list reloads
+    # Extra spaces are tidied, an empty field means the default word
+    assert entry.options == {"notify_services": ["notify.mobile_app_phone"], "later_minutes": 30,
+                             "label_done": "Klaar", "label_later": "Snooze it"}
+
+    manager = entry.runtime_data
+    task = await manager.async_add_task({"name": "Plants", "frequency": "daily"})
+    await manager.async_run_task(task["task_id"])
+    await hass.async_block_till_done()
+    actions = notify_calls[-1].data["data"]["actions"]
+    assert [a["title"] for a in actions] == ["Klaar", "Snooze it", "Not doing"]
+    # The action ids don't change, so the buttons work as before
+    assert [a["action"].split("_")[1] for a in actions] == ["DONE", "LATER", "SKIP"]
+
+    client = await hass_ws_client(hass)
+    r = await _ws(client, {"type": f"{DOMAIN}/lists"})
+    assert r["result"][0]["labels"] == {"done": "Klaar", "later": "Snooze it", "skip": "Not doing"}
+
+    # Words that are left as the default are not stored
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "settings"})
+    r = await hass.config_entries.options.async_configure(
+        r["flow_id"],
+        {"notify_services": [], "later_minutes": 60, "label_done": "Done"},
+    )
+    await hass.async_block_till_done()
+    assert entry.options == {"notify_services": [], "later_minutes": 60}

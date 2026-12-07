@@ -275,6 +275,16 @@ class RecurringTodoPanel extends HTMLElement {
     return r ? `${h} h ${r} min` : `${h} h`;
   }
 
+  _label(action) {
+    // The list's own words for the notification buttons.
+    return this._currentList()?.labels?.[action] || ACTIONS[action].label;
+  }
+
+  _buttonsText(sep = ", ") {
+    const words = ["done", "later", "skip"].map((a) => this._label(a));
+    return sep === ", " ? this._joinList(words) : words.join(sep);
+  }
+
   _defaultLater() {
     return this._currentList()?.later_minutes || 60;
   }
@@ -494,7 +504,7 @@ class RecurringTodoPanel extends HTMLElement {
     const filters = ["all", "done", "later", "skip", ...(counts.dismiss ? ["dismiss"] : [])]
       .map((f) => {
         const n = f === "all" ? all.length : counts[f];
-        const label = f === "all" ? "All" : ACTIONS[f].label;
+        const label = f === "all" ? "All" : f === "dismiss" ? ACTIONS[f].label : this._label(f);
         return `<button class="chip small ${this._historyFilter === f ? "on" : ""} ${f}" data-action="filter" data-filter="${f}"
           aria-pressed="${this._historyFilter === f}">${esc(label)}<span class="count">${n}</span></button>`;
       })
@@ -803,7 +813,7 @@ class RecurringTodoPanel extends HTMLElement {
         <label class="switch-row">
           <span>
             <span class="field-label">Send a notification</span>
-            <span class="hint">With Done, Later and Not doing buttons.</span>
+            <span class="hint">With ${esc(this._buttonsText())} buttons.</span>
           </span>
           <input name="notify" type="checkbox" class="switch" ${f.notify ? "checked" : ""}>
         </label>
@@ -858,7 +868,7 @@ class RecurringTodoPanel extends HTMLElement {
       : "";
     return `
       <div class="field later-field">
-        <span class="field-label" id="lbl-later">“Later” reminds again after</span>
+        <span class="field-label" id="lbl-later">“${esc(this._label("later"))}” reminds again after</span>
         <div class="chips wrap" role="group" aria-labelledby="lbl-later">${chips}</div>
         ${custom}
       </div>`;
@@ -888,7 +898,7 @@ class RecurringTodoPanel extends HTMLElement {
           </label>`
         )
         .join("")}</div>
-        <p class="hint">Done / Later / Not doing buttons only show on phones with the Companion app.</p>`;
+        <p class="hint">${esc(this._buttonsText(" / "))} buttons only show on phones with the Companion app.</p>`;
     }
     return `
       <div class="field targets-field">
@@ -996,7 +1006,7 @@ class RecurringTodoPanel extends HTMLElement {
     if (f.frequency === "monthly" && !(dom >= 1 && dom <= 31)) return this._setFormError("Pick a day of the month from 1 to 31.");
     if (!f.time) return this._setFormError("Pick a time.");
     if (f.notify && f.later_custom && !(f.later >= 1 && f.later <= MAX_LATER))
-      return this._setFormError("“Later” must be between 1 minute and 7 days.");
+      return this._setFormError(`“${this._label("later")}” must be between 1 minute and 7 days.`);
     if (f.notify && f.custom_targets && !f.notify_services.length)
       return this._setFormError("Pick at least one device, or use the list default.");
 

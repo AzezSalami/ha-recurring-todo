@@ -22,6 +22,7 @@ from .const import (
     ACTION_SKIP,
     CONF_LATER_MINUTES,
     CONF_NOTIFY_SERVICES,
+    DEFAULT_LABELS,
     DEFAULT_LATER_MINUTES,
     DOMAIN,
     EVENT_ACTION_HANDLED,
@@ -113,6 +114,15 @@ class RecurringTodoManager:
         if task and task.get("notify_services"):
             return list(task["notify_services"])
         return self.notify_services
+
+    @property
+    def labels(self) -> dict[str, str]:
+        """Words on the Done / Later / Not doing buttons for this list."""
+        opts = {**self.entry.data, **self.entry.options}
+        return {
+            key: (str(opts.get(key) or "").strip() or default)
+            for key, default in DEFAULT_LABELS.items()
+        }
 
     def later_for_task(self, task: dict[str, Any] | None) -> int:
         """Minutes "Later" waits for a task: its own choice, or the list's default."""
@@ -406,6 +416,7 @@ class RecurringTodoManager:
     # ---------------------------------------------------------- notifications
     async def async_notify(self, item: dict[str, Any]) -> None:
         uid = item["uid"]
+        labels = self.labels
         payload = {
             "title": self.entry.title,
             "message": item["summary"],
@@ -413,9 +424,9 @@ class RecurringTodoManager:
                 "tag": f"{ACTION_PREFIX}_{uid}",
                 "group": DOMAIN,
                 "actions": [
-                    {"action": f"{ACTION_PREFIX}_{ACTION_DONE}_{uid}", "title": "Done"},
-                    {"action": f"{ACTION_PREFIX}_{ACTION_LATER}_{uid}", "title": "Later"},
-                    {"action": f"{ACTION_PREFIX}_{ACTION_SKIP}_{uid}", "title": "Not doing"},
+                    {"action": f"{ACTION_PREFIX}_{ACTION_DONE}_{uid}", "title": labels["label_done"]},
+                    {"action": f"{ACTION_PREFIX}_{ACTION_LATER}_{uid}", "title": labels["label_later"]},
+                    {"action": f"{ACTION_PREFIX}_{ACTION_SKIP}_{uid}", "title": labels["label_skip"]},
                 ],
             },
         }
