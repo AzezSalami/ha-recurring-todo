@@ -72,8 +72,6 @@ Filter by Done / Later / Not doing, and see how quickly reminders are usually an
 
 The presses also show up in Home Assistant's own **Logbook**, e.g. "Anna marked “Water plants” as done on Anna's iPhone".
 
-**Settings → Devices & Services → Recurring To-do → Configure** no longer has its own forms: it points you to the Recurring To-do page, where tasks and list settings are managed.
-
 ### From automations / scripts
 
 ```yaml

@@ -108,12 +108,9 @@ async def test_persistence_and_catch_up(hass, entry, notify_calls, freezer):
     assert attrs[0]["next_due"].startswith("2027-01-01T09:00")
 
 
-async def test_configure_points_to_page(hass, entry):
-    """Settings → Configure only says where tasks and list settings are now."""
-    r = await hass.config_entries.options.async_init(entry.entry_id)
-    assert r["type"] is FlowResultType.ABORT
-    assert r["reason"] == "use_page"
-    assert entry.options == {"notify_services": ["notify.mobile_app_phone"], "later_minutes": 30}
+async def test_no_configure_option(hass, entry):
+    """No Configure option: tasks and list settings are on the Recurring To-do page."""
+    assert entry.supports_options is False
 
 
 async def test_ui_add_and_complete_item(hass, entry):

@@ -18,11 +18,6 @@
       "already_configured": "A list with this name already exists."
     }
   },
-  "options": {
-    "abort": {
-      "use_page": "Recurring tasks and list settings (devices, “Later” delay and button words) are now on the **Recurring To-do** page in the sidebar. Open it and use **Add task** or **List settings**."
-    }
-  },
   "selector": {
     "frequency": {
       "options": {

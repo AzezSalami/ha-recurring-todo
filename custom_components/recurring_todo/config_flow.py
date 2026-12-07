@@ -1,4 +1,8 @@
-"""Config and options flow for Recurring To-do."""
+"""Config flow for Recurring To-do.
+
+There is no options flow: tasks and list settings are managed on the
+Recurring To-do page in the sidebar.
+"""
 
 from __future__ import annotations
 
@@ -6,14 +10,9 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import (
-    ConfigEntry,
-    ConfigFlow,
-    ConfigFlowResult,
-    OptionsFlow,
-)
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_NAME
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import selector
 
 from .const import (
@@ -96,21 +95,3 @@ class RecurringTodoConfigFlow(ConfigFlow, domain=DOMAIN):
             {vol.Required(CONF_NAME, default="Chores"): str, **_settings_schema(self.hass, {})}
         )
         return self.async_show_form(step_id="user", data_schema=schema)
-
-    @staticmethod
-    @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        return RecurringTodoOptionsFlow()
-
-
-class RecurringTodoOptionsFlow(OptionsFlow):
-    """Configure only points to the Recurring To-do page.
-
-    Tasks and list settings (devices, "Later" delay, button words) are
-    managed there.
-    """
-
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        return self.async_abort(reason="use_page")
