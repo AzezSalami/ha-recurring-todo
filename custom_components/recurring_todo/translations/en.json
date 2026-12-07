@@ -43,10 +43,12 @@
           "start_date": "Starting from",
           "description": "Notes",
           "notify": "Send a notification",
-          "notify_services": "Send to"
+          "notify_services": "Send to",
+          "later_minutes": "\"Later\" reminds again after"
         },
         "data_description": {
-          "notify_services": "Leave empty to use this list's devices. Pick devices to send this task only to them."
+          "notify_services": "Leave empty to use this list's devices. Pick devices to send this task only to them.",
+          "later_minutes": "Leave empty to use this list's setting."
         }
       },
       "edit_task": {
@@ -68,10 +70,12 @@
           "start_date": "Starting from",
           "description": "Notes",
           "notify": "Send a notification",
-          "notify_services": "Send to"
+          "notify_services": "Send to",
+          "later_minutes": "\"Later\" reminds again after"
         },
         "data_description": {
-          "notify_services": "Leave empty to use this list's devices. Pick devices to send this task only to them."
+          "notify_services": "Leave empty to use this list's devices. Pick devices to send this task only to them.",
+          "later_minutes": "Leave empty to use this list's setting."
         }
       },
       "remove_task": {
@@ -161,6 +165,10 @@
         "notify_services": {
           "name": "Send to",
           "description": "Notify services for this task, e.g. notify.mobile_app_my_phone. Leave out to use the list's devices."
+        },
+        "later_minutes": {
+          "name": "Later after",
+          "description": "Minutes until \"Later\" reminds again for this task. Leave out to use the list's setting."
         }
       }
     },

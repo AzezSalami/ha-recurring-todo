@@ -19,7 +19,7 @@ async def test_ws_create_edit_run_delete(hass: HomeAssistant, entry, hass_ws_cli
     assert r["success"]
     assert r["result"] == [
         {"entry_id": entry.entry_id, "title": "Chores", "entity_id": ENTITY, "task_count": 0,
-         "notify_services": ["notify.mobile_app_phone"]}
+         "notify_services": ["notify.mobile_app_phone"], "later_minutes": 30}
     ]
 
     # Create

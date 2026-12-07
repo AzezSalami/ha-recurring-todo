@@ -129,3 +129,55 @@ async def test_logbook_text(hass: HomeAssistant, entry):
     assert out["entity_id"] == ENTITY
     E.data = {"entry_id": entry.entry_id, "action": "done", "item": "Bins"}
     assert fn(E())["name"] == "Chores"
+
+
+async def test_later_per_task(hass: HomeAssistant, entry, notify_calls, freezer, hass_ws_client):
+    """Each task can have its own "Later" delay; without one the list's (30 min) is used."""
+    from homeassistant.util import dt as dt_util
+
+    manager = entry.runtime_data
+    client = await hass_ws_client(hass)
+    r = await _ws(client, {
+        "type": f"{DOMAIN}/task/create", "entry_id": entry.entry_id,
+        "task": {"name": "Laundry", "frequency": "daily", "later_minutes": 90},
+    })
+    assert r["result"]["later_minutes"] == 90
+    laundry = r["result"]["task_id"]
+    r = await _ws(client, {
+        "type": f"{DOMAIN}/task/create", "entry_id": entry.entry_id,
+        "task": {"name": "Plants", "frequency": "daily", "later_minutes": 0},
+    })
+    assert r["result"]["later_minutes"] is None  # 0 = list default
+    plants = r["result"]["task_id"]
+    r = await _ws(client, {"type": f"{DOMAIN}/lists"})
+    assert r["result"][0]["later_minutes"] == 30
+
+    await manager.async_run_task(laundry)
+    await manager.async_run_task(plants)
+    await hass.async_block_till_done()
+    now = dt_util.now()
+    await _press(hass, notify_calls[0], 1)
+    await _press(hass, notify_calls[1], 1)
+
+    due = {i["summary"]: i["due"] for i in await items(hass)}
+    assert due["Laundry"].startswith((now + timedelta(minutes=90)).isoformat()[:16])
+    assert due["Plants"].startswith((now + timedelta(minutes=30)).isoformat()[:16])
+    assert [(h["item"], h["later_minutes"]) for h in manager.history] == [("Laundry", 90), ("Plants", 30)]
+
+    attrs = {t["name"]: t["later_minutes"] for t in hass.states.get(ENTITY).attributes["recurring_tasks"]}
+    assert attrs == {"Laundry": 90, "Plants": 30}
+
+    # Editing it away falls back to the list's setting
+    r = await _ws(client, {
+        "type": f"{DOMAIN}/task/update", "entry_id": entry.entry_id, "task_id": laundry,
+        "task": {"name": "Laundry", "frequency": "daily"},
+    })
+    assert r["result"]["later_minutes"] is None
+    assert manager.later_for_task(manager.tasks[laundry]) == 30
+
+    # Too long is refused
+    r = await _ws(client, {
+        "type": f"{DOMAIN}/task/create", "entry_id": entry.entry_id,
+        "task": {"name": "Big", "frequency": "daily", "later_minutes": 20000},
+    })
+    assert not r["success"]

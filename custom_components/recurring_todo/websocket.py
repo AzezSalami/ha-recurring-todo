@@ -56,6 +56,8 @@ def _task_out(task: dict[str, Any]) -> dict[str, Any]:
         "notify": task.get("notify", True),
         # Empty = the list's default devices.
         "notify_services": task.get("notify_services") or [],
+        # None = the list's setting.
+        "later_minutes": task.get("later_minutes"),
         "next_due": task.get("next_due"),
     }
 
@@ -72,6 +74,7 @@ def ws_lists(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
             "entity_id": registry.async_get_entity_id("todo", DOMAIN, entry.entry_id),
             "task_count": len(entry.runtime_data.tasks),
             "notify_services": entry.runtime_data.notify_services,
+            "later_minutes": entry.runtime_data.later_minutes,
         }
         for entry in hass.config_entries.async_entries(DOMAIN)
         if entry.state is ConfigEntryState.LOADED

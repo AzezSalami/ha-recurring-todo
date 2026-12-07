@@ -27,12 +27,14 @@ from .const import (
     ATTR_INTERVAL,
     ATTR_NAME,
     ATTR_NOTIFY,
+    ATTR_LATER_MINUTES,
     ATTR_NOTIFY_SERVICES,
     ATTR_START_DATE,
     ATTR_TIME,
     ATTR_WEEKDAYS,
     DOMAIN,
     FREQUENCIES,
+    MAX_LATER_MINUTES,
     SERVICE_ADD_TASK,
     SERVICE_REMOVE_TASK,
     SERVICE_RUN_TASK,
@@ -51,6 +53,10 @@ ADD_TASK_SCHEMA = {
     vol.Optional(ATTR_NOTIFY, default=True): cv.boolean,
     # Empty / left out = the list's default devices.
     vol.Optional(ATTR_NOTIFY_SERVICES): vol.All(cv.ensure_list, [cv.string]),
+    # Minutes "Later" waits; left out / 0 = the list's setting.
+    vol.Optional(ATTR_LATER_MINUTES): vol.All(
+        vol.Coerce(int), vol.Range(min=0, max=MAX_LATER_MINUTES)
+    ),
     vol.Optional(ATTR_DESCRIPTION): cv.string,
 }
 TASK_KEY_SCHEMA = {vol.Required(ATTR_NAME): cv.string}
@@ -157,6 +163,7 @@ class RecurringTodoListEntity(TodoListEntity):
                     "next_due": t.get("next_due"),
                     "notify": t.get("notify", True),
                     "notify_services": self._manager.services_for_task(t),
+                    "later_minutes": self._manager.later_for_task(t),
                 }
                 for t in self._manager.tasks.values()
             ]

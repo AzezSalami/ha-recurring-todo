@@ -26,6 +26,7 @@ from .const import (
     EVENT_ACTION_HANDLED,
     FREQ_MONTHLY,
     FREQ_WEEKLY,
+    MAX_LATER_MINUTES,
     NOTIFICATION_ACTION_EVENT,
 )
 from .recurrence import next_occurrence
@@ -107,6 +108,12 @@ class RecurringTodoManager:
         if task and task.get("notify_services"):
             return list(task["notify_services"])
         return self.notify_services
+
+    def later_for_task(self, task: dict[str, Any] | None) -> int:
+        """Minutes "Later" waits for a task: its own choice, or the list's default."""
+        if task and task.get("later_minutes"):
+            return int(task["later_minutes"])
+        return self.later_minutes
 
     def services_for_item(self, item: dict[str, Any]) -> list[str]:
         task = self.tasks.get(item.get("task_id") or "")
@@ -249,6 +256,11 @@ class RecurringTodoManager:
             task["notify_services"] = services
         else:
             task.pop("notify_services", None)  # use the list's default
+        later = task.get("later_minutes")
+        if later in (None, "", 0):
+            task.pop("later_minutes", None)  # use the list's default
+        else:
+            task["later_minutes"] = max(1, min(MAX_LATER_MINUTES, int(later)))
         if task.get("frequency") != FREQ_WEEKLY:
             task.pop("weekdays", None)
         if task.get("frequency") != FREQ_MONTHLY:
@@ -489,12 +501,15 @@ class RecurringTodoManager:
             self.items.remove(item)
             self.notified.pop(uid, None)
         else:  # ACTION_LATER
-            later = dt_util.now() + timedelta(minutes=self.later_minutes)
+            later_minutes = self.later_for_task(self.tasks.get(task_id or ""))
+            later = dt_util.now() + timedelta(minutes=later_minutes)
             item["status"] = STATUS_OPEN  # put it back on the list
             item["due"] = later.isoformat()
             item["snooze_until"] = later.isoformat()
 
         record = await self._async_record(event, act, uid, summary, task_id, sent_at)
+        if act == ACTION_LATER:
+            record["later_minutes"] = later_minutes
         await self._async_changed()
         await self._async_clear_notification(uid, sent_to)
         self.hass.bus.async_fire(

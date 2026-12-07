@@ -18,6 +18,8 @@ ATTR_TIME = "time"
 ATTR_START_DATE = "start_date"
 ATTR_NOTIFY = "notify"
 ATTR_NOTIFY_SERVICES = "notify_services"
+ATTR_LATER_MINUTES = "later_minutes"
+MAX_LATER_MINUTES = 10080  # one week
 ATTR_DESCRIPTION = "description"
 
 FREQ_DAILY = "daily"

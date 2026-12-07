@@ -56,6 +56,14 @@ add_task:
       selector:
         text:
           multiple: true
+    later_minutes:
+      example: 30
+      selector:
+        number:
+          min: 1
+          max: 10080
+          unit_of_measurement: min
+          mode: box
 remove_task:
   target:
     entity:

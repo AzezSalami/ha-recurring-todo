@@ -11,6 +11,10 @@ const ERRORS = {
   not_found: "This task no longer exists. The list has been refreshed.",
 };
 
+const LATER_PRESETS = [15, 30, 60, 120, 240];
+const LATER_UNITS = { min: 1, h: 60, d: 1440 };
+const MAX_LATER = 10080;
+
 const ACTIONS = {
   done: { label: "Done", verb: "marked", tail: "as done", icon: "check" },
   later: { label: "Later", verb: "snoozed", tail: "", icon: "clock" },
@@ -260,6 +264,20 @@ class RecurringTodoPanel extends HTMLElement {
     return services?.length ? this._joinList(services.map((s) => this._targetName(s))) : "no devices";
   }
 
+  _minutesText(m) {
+    m = Number(m);
+    if (!m) return "";
+    if (m < 60) return `${m} min`;
+    if (m % 1440 === 0) return `${m / 1440} day${m === 1440 ? "" : "s"}`;
+    const h = Math.floor(m / 60);
+    const r = m % 60;
+    return r ? `${h} h ${r} min` : `${h} h`;
+  }
+
+  _defaultLater() {
+    return this._currentList()?.later_minutes || 60;
+  }
+
   _defaultServices() {
     return this._currentList()?.notify_services || [];
   }
@@ -504,7 +522,9 @@ class RecurringTodoPanel extends HTMLElement {
       <div class="event">
         <span class="badge ${esc(h.action)}" title="${esc(a.label || h.action)}">${icon(a.icon)}</span>
         <div class="ev-main">
-          <div class="ev-title">${who} ${a.verb} ${what}${a.tail ? ` ${a.tail}` : ""}</div>
+          <div class="ev-title">${who} ${a.verb} ${what}${a.tail ? ` ${a.tail}` : ""}${
+            h.action === "later" && h.later_minutes ? ` for ${esc(this._minutesText(h.later_minutes))}` : ""
+          }</div>
           <div class="ev-meta muted">${meta.join(" · ")}</div>
         </div>
       </div>`;
@@ -553,7 +573,10 @@ class RecurringTodoPanel extends HTMLElement {
           t.notify
             ? `<div class="targets">${icon("phone")}<span>${esc(
                 this._targetsText(t.notify_services?.length ? t.notify_services : this._defaultServices())
-              )}${t.notify_services?.length ? "" : ' <span class="muted">(list default)</span>'}</span></div>`
+              )}${t.notify_services?.length ? "" : ' <span class="muted">(list default)</span>'}</span></div>
+              <div class="targets">${icon("clock")}<span>Later: ${esc(
+                this._minutesText(t.later_minutes || this._defaultLater())
+              )}${t.later_minutes ? "" : ' <span class="muted">(list default)</span>'}</span></div>`
             : ""
         }
         ${t.description ? `<p class="notes">${esc(t.description)}</p>` : ""}
@@ -672,6 +695,7 @@ class RecurringTodoPanel extends HTMLElement {
           notify: task.notify !== false,
           notify_services: [...(task.notify_services || [])],
           custom_targets: !!task.notify_services?.length,
+          ...this._laterState(task.later_minutes),
         }
       : {
           name: "",
@@ -685,6 +709,7 @@ class RecurringTodoPanel extends HTMLElement {
           notify: true,
           notify_services: [],
           custom_targets: false,
+          ...this._laterState(null),
         };
     this._renderEditor();
     const dlg = this.shadowRoot.querySelector(".editor");
@@ -775,7 +800,7 @@ class RecurringTodoPanel extends HTMLElement {
           </span>
           <input name="notify" type="checkbox" class="switch" ${f.notify ? "checked" : ""}>
         </label>
-        ${f.notify ? this._targetsField(f) : ""}
+        ${f.notify ? this._targetsField(f) + this._laterField(f) : ""}
 
         <div class="preview" aria-live="polite">${icon("sync")}<span>${esc(this._scheduleText({ ...f, weekdays: f.weekdays }))}</span></div>
         <div class="error" role="alert" ${this._formError ? "" : "hidden"}>${esc(this._formError || "")}</div>
@@ -796,6 +821,40 @@ class RecurringTodoPanel extends HTMLElement {
       e.preventDefault();
       this._save();
     });
+  }
+
+  _laterState(minutes) {
+    // later: null = list default; later_custom shows the number + unit inputs.
+    if (!minutes) return { later: null, later_custom: false, later_value: 1, later_unit: "h" };
+    const custom = !LATER_PRESETS.includes(minutes);
+    const unit = minutes % 1440 === 0 ? "d" : minutes % 60 === 0 ? "h" : "min";
+    return { later: minutes, later_custom: custom, later_value: minutes / LATER_UNITS[unit], later_unit: unit };
+  }
+
+  _laterField(f) {
+    const chip = (key, label, on) =>
+      `<button type="button" class="chip small ${on ? "on" : ""}" data-later="${key}" aria-pressed="${on}">${esc(label)}</button>`;
+    const chips = [
+      chip("default", `List default · ${this._minutesText(this._defaultLater())}`, f.later == null && !f.later_custom),
+      ...LATER_PRESETS.map((m) => chip(String(m), this._minutesText(m), !f.later_custom && f.later === m)),
+      chip("custom", "Other…", f.later_custom),
+    ].join("");
+    const custom = f.later_custom
+      ? `<div class="later-custom">
+          <input name="later_value" type="number" min="1" step="1" inputmode="numeric" value="${esc(f.later_value)}" aria-label="Later amount">
+          <select name="later_unit" aria-label="Later unit">
+            ${Object.keys(LATER_UNITS)
+              .map((u) => `<option value="${u}" ${f.later_unit === u ? "selected" : ""}>${{ min: "minutes", h: "hours", d: "days" }[u]}</option>`)
+              .join("")}
+          </select>
+        </div>`
+      : "";
+    return `
+      <div class="field later-field">
+        <span class="field-label" id="lbl-later">“Later” reminds again after</span>
+        <div class="chips wrap" role="group" aria-labelledby="lbl-later">${chips}</div>
+        ${custom}
+      </div>`;
   }
 
   _targetsField(f) {
@@ -848,6 +907,11 @@ class RecurringTodoPanel extends HTMLElement {
     if (!el.name) return;
     this._form[el.name] = el.type === "checkbox" ? el.checked : el.value;
     if (this._formError) this._setFormError(null);
+    if (el.name === "later_value" || el.name === "later_unit") {
+      const v = parseFloat(this._form.later_value);
+      this._form.later = v > 0 ? Math.round(v * LATER_UNITS[this._form.later_unit]) : null;
+      return;
+    }
     if (el.name === "notify" && e.type === "change") {
       this._renderEditor();
       this.shadowRoot.querySelector('.editor input[name="notify"]')?.focus();
@@ -870,6 +934,16 @@ class RecurringTodoPanel extends HTMLElement {
       this._formError = null;
       this._renderEditor();
       this.shadowRoot.querySelector(`[data-freq="${t.dataset.freq}"]`)?.focus();
+    } else if (t.dataset.later) {
+      const k = t.dataset.later;
+      if (k === "default") Object.assign(this._form, { later: null, later_custom: false });
+      else if (k === "custom") {
+        const st = this._laterState(this._form.later || this._defaultLater());
+        Object.assign(this._form, st, { later_custom: true, later: st.later });
+      } else Object.assign(this._form, { later: Number(k), later_custom: false });
+      this._formError = null;
+      this._renderEditor();
+      this.shadowRoot.querySelector(`[data-later="${k}"]`)?.focus();
     } else if (t.dataset.targets) {
       this._form.custom_targets = t.dataset.targets === "custom";
       if (this._form.custom_targets && !this._form.notify_services.length) {
@@ -914,6 +988,8 @@ class RecurringTodoPanel extends HTMLElement {
     if (f.frequency === "weekly" && !f.weekdays.length) return this._setFormError(ERRORS.weekdays_required);
     if (f.frequency === "monthly" && !(dom >= 1 && dom <= 31)) return this._setFormError("Pick a day of the month from 1 to 31.");
     if (!f.time) return this._setFormError("Pick a time.");
+    if (f.notify && f.later_custom && !(f.later >= 1 && f.later <= MAX_LATER))
+      return this._setFormError("“Later” must be between 1 minute and 7 days.");
     if (f.notify && f.custom_targets && !f.notify_services.length)
       return this._setFormError("Pick at least one device, or use the list default.");
 
@@ -923,6 +999,7 @@ class RecurringTodoPanel extends HTMLElement {
     if (f.start_date) task.start_date = f.start_date;
     if (f.description.trim()) task.description = f.description.trim();
     if (f.notify && f.custom_targets) task.notify_services = f.notify_services;
+    if (f.notify && f.later) task.later_minutes = f.later;
 
     const editingId = this._editing?.task_id;
     const submit = this.shadowRoot.querySelector('.editor button[type="submit"]');
@@ -1006,6 +1083,14 @@ const STYLES = `
   .tab.on { color: var(--rt-primary); border-bottom-color: var(--rt-primary); }
   .tab:hover:not(.on) { color: var(--primary-text-color); }
   .chip.small { padding: 4px 12px; font-size: 13px; }
+  .chips.wrap { flex-wrap: wrap; overflow: visible; padding: 0; }
+  .later-field { margin-top: -4px; }
+  .later-custom { display: flex; gap: 8px; align-items: center; }
+  .later-custom select {
+    font: inherit; font-size: 16px; color: inherit; background: var(--rt-input-bg);
+    border: 1px solid transparent; border-bottom: 1px solid var(--rt-muted); border-radius: 8px 8px 0 0;
+    padding: 10px 12px; color-scheme: light dark;
+  }
   .filters { padding-top: 0; }
   .timeline { display: flex; flex-direction: column; }
   .day-head { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--rt-muted); margin: 16px 0 6px; }

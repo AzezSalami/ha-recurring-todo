@@ -46,6 +46,7 @@ What the fields mean:
 - **On day** (monthly): 29–31 fall on the last day in shorter months
 - **At**: when the item is added and the notification is sent
 - **Starting from**: optional first date. For "every 2 weeks" or "every 3 months" it decides which weeks or months count.
+- **"Later" reminds again after**: *List default* uses the delay set for the list (60 min unless you changed it). Pick 15 min, 30 min, 1 h, 2 h or 4 h, or *Other…* for any time from 1 minute to 7 days, e.g. 10 min for the laundry and 1 day for the air filter.
 - **Send to**: *List default* sends to the devices you picked when you set up the list. *Choose devices* sends this task only to the devices you tick, e.g. the cat-feeding reminder to one phone and the bins to everyone. Each card shows where its notifications go.
 
 ### Who did what: the History tab
@@ -87,7 +88,7 @@ data:
   time: "19:00"
 ```
 
-Add `notify_services` to send a task only to certain devices (leave it out to use the list's devices):
+Add `notify_services` to send a task only to certain devices, and `later_minutes` to give it its own "Later" delay (leave them out to use the list's settings):
 
 ```yaml
 action: recurring_todo.add_task
@@ -99,6 +100,7 @@ data:
   time: "07:30"
   notify_services:
     - notify.mobile_app_annas_phone
+  later_minutes: 15
 ```
 
 Other actions:

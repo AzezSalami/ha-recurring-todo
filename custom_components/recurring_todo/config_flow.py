@@ -23,6 +23,7 @@ from .const import (
     ATTR_INTERVAL,
     ATTR_NAME,
     ATTR_NOTIFY,
+    ATTR_LATER_MINUTES,
     ATTR_NOTIFY_SERVICES,
     ATTR_START_DATE,
     ATTR_TIME,
@@ -104,6 +105,12 @@ def _task_schema(hass: HomeAssistant) -> vol.Schema:
             vol.Optional(ATTR_DESCRIPTION): str,
             vol.Required(ATTR_NOTIFY, default=True): selector.BooleanSelector(),
             vol.Optional(ATTR_NOTIFY_SERVICES): _notify_selector(hass),
+            vol.Optional(ATTR_LATER_MINUTES): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1, max=10080, step=1, unit_of_measurement="min",
+                    mode=selector.NumberSelectorMode.BOX,
+                )
+            ),
         }
     )
 
