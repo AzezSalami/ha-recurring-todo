@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import slugify
 
-from .const import DOMAIN
+from .const import DOMAIN, MAX_LATER_MINUTES
 from .manager import RecurringTodoManager, available_notify_services
 from .todo import ADD_TASK_SCHEMA, task_to_service_dict
 
@@ -32,6 +32,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_history)
     websocket_api.async_register_command(hass, ws_clear_history)
     websocket_api.async_register_command(hass, ws_subscribe)
+    websocket_api.async_register_command(hass, ws_save_settings)
 
 
 def _manager(hass: HomeAssistant, connection, msg: dict[str, Any]) -> RecurringTodoManager | None:
@@ -249,3 +250,42 @@ def ws_subscribe(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
 
     connection.subscriptions[msg["id"]] = manager.async_add_listener(forward)
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/settings/save",
+        vol.Required("entry_id"): str,
+        vol.Required("notify_services"): [str],
+        vol.Required("later_minutes"): vol.All(int, vol.Range(min=1, max=MAX_LATER_MINUTES)),
+        vol.Optional("labels", default={}): {
+            vol.Optional("done"): str,
+            vol.Optional("later"): str,
+            vol.Optional("skip"): str,
+        },
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_save_settings(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Save a list's devices, "Later" delay and button words (admins only).
+
+    The only place to change them after the list is created.
+    """
+    if _manager(hass, connection, msg) is None:
+        return
+    from .config_flow import _clean_settings
+
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    labels = msg["labels"]
+    options = _clean_settings(
+        {
+            "notify_services": msg["notify_services"],
+            "later_minutes": msg["later_minutes"],
+            "label_done": labels.get("done"),
+            "label_later": labels.get("later"),
+            "label_skip": labels.get("skip"),
+        }
+    )
+    hass.config_entries.async_update_entry(entry, options=options)
+    connection.send_result(msg["id"], options)

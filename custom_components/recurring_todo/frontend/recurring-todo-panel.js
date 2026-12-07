@@ -38,6 +38,7 @@ const ICONS = {
   pencil: "M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z",
   trash: "M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z",
   phone: "M17,19H7V5H17M17,1H7C5.89,1 5,1.89 5,3V21A2,2 0 0,0 7,23H17A2,2 0 0,0 19,21V3C19,1.89 18.1,1 17,1Z",
+  cog: "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z",
   sync: "M12,18A6,6 0 0,1 6,12C6,11 6.25,10.03 6.7,9.2L5.24,7.74C4.46,8.97 4,10.43 4,12A8,8 0 0,0 12,20V23L16,19L12,15M12,4V1L8,5L12,9V6A6,6 0 0,1 18,12C18,13 17.75,13.97 17.3,14.8L18.76,16.26C19.54,15.03 20,13.57 20,12A8,8 0 0,0 12,4Z",
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
@@ -105,7 +106,8 @@ class RecurringTodoPanel extends HTMLElement {
 
   _scheduleRefresh() {
     clearTimeout(this._refreshTimer);
-    this._refreshTimer = setTimeout(() => this._loadTasks({ quiet: true }), 250);
+    // Lists too: their settings (button words, devices, Later delay) may have changed.
+    this._refreshTimer = setTimeout(() => this._loadLists({ quiet: true }), 250);
   }
 
   // ------------------------------------------------------------ HA props
@@ -138,7 +140,7 @@ class RecurringTodoPanel extends HTMLElement {
   }
 
   // ------------------------------------------------------------ data
-  async _loadLists() {
+  async _loadLists({ quiet = false } = {}) {
     try {
       const [lists, targets] = await Promise.all([
         this._hass.callWS({ type: "recurring_todo/lists" }),
@@ -150,7 +152,7 @@ class RecurringTodoPanel extends HTMLElement {
       const ids = this._lists.map((l) => l.entry_id);
       this._entryId = ids.includes(this._entryId) ? this._entryId : ids.includes(saved) ? saved : ids[0] || null;
       this._loadError = null;
-      await this._loadTasks();
+      await this._loadTasks({ quiet });
     } catch (err) {
       this._loadError = err?.message || String(err);
       this._loading = false;
@@ -346,6 +348,7 @@ class RecurringTodoPanel extends HTMLElement {
       <main class="content"></main>
       <dialog class="editor" aria-labelledby="editor-title"></dialog>
       <dialog class="confirm" aria-labelledby="confirm-title"></dialog>
+      <dialog class="settings" aria-labelledby="settings-title"></dialog>
     `;
     const root = this.shadowRoot;
     root.querySelector(".menu").addEventListener("click", () =>
@@ -409,7 +412,14 @@ class RecurringTodoPanel extends HTMLElement {
           <h1>${esc(list?.title || "")}</h1>
           <div class="muted">${this._loading ? "Loading…" : count === 1 ? "1 recurring task" : `${count} recurring tasks`}</div>
         </div>
-        <button class="btn primary" data-action="add" ${list ? "" : "disabled"}>${icon("plus")}<span>Add task</span></button>
+        <div class="head-actions">
+          ${
+            list && this._hass?.user?.is_admin
+              ? `<button class="btn text" data-action="settings" title="Devices, “Later” delay and button words for this list">${icon("cog")}<span>List settings</span></button>`
+              : ""
+          }
+          <button class="btn primary" data-action="add" ${list ? "" : "disabled"}>${icon("plus")}<span>Add task</span></button>
+        </div>
       </div>`;
 
     let body;
@@ -547,6 +557,159 @@ class RecurringTodoPanel extends HTMLElement {
       </div>`;
   }
 
+  // ------------------------------------------------------------ list settings
+  _openSettings() {
+    const list = this._currentList();
+    if (!list) return;
+    const later = list.later_minutes || 60;
+    const unit = later % 1440 === 0 ? "d" : later % 60 === 0 ? "h" : "min";
+    this._settings = {
+      labels: { done: this._label("done"), later: this._label("later"), skip: this._label("skip") },
+      services: [...(list.notify_services || [])],
+      later_value: later / LATER_UNITS[unit],
+      later_unit: unit,
+      error: null,
+    };
+    this._renderSettings();
+    const dlg = this.shadowRoot.querySelector(".settings");
+    dlg.showModal();
+    dlg.querySelector('input[name="done"]')?.focus();
+  }
+
+  _renderSettings() {
+    const st = this._settings;
+    const list = this._currentList();
+    const dlg = this.shadowRoot.querySelector(".settings");
+    const known = this._targets.map((t) => t.service);
+    const all = [...known, ...st.services.filter((x) => !known.includes(x))];
+    const field = (key, label) => `
+      <label class="field">
+        <span class="field-label">${label}</span>
+        <input name="${key}" type="text" maxlength="40" autocomplete="off"
+          placeholder="${esc(ACTIONS[key].label)}" value="${esc(st.labels[key])}">
+      </label>`;
+    dlg.innerHTML = `
+      <form class="form" novalidate>
+        <h2 id="settings-title">Settings for “${esc(list.title)}”</h2>
+        <p class="hint first">Used for every task in this list. A task can still choose its own devices and “Later” delay.</p>
+
+        <h3 class="section">Button words</h3>
+        <div class="row three">
+          ${field("done", "Marks it done")}
+          ${field("later", "Reminds again later")}
+          ${field("skip", "Removes it")}
+        </div>
+        <p class="hint">Leave a field empty for the default word. Notifications already on a phone keep their old words.</p>
+        <div class="notif-preview" aria-label="Preview of a notification">
+          <div class="np-head">${icon("bell")}<span>Home Assistant · now</span></div>
+          <div class="np-title">${esc(list.title)}</div>
+          <div class="np-body">${esc(this._tasks[0]?.name || "Water the plants")}</div>
+          <div class="np-actions">${["done", "later", "skip"]
+            .map((k) => `<span data-preview="${k}">${esc(st.labels[k].trim() || ACTIONS[k].label)}</span>`)
+            .join("")}</div>
+        </div>
+
+        <h3 class="section">Send notifications to</h3>
+        ${
+          all.length
+            ? `<div class="target-list" role="group" aria-label="Devices">${all
+                .map(
+                  (svc) => `<label class="target">
+                    <input type="checkbox" data-service="${esc(svc)}" ${st.services.includes(svc) ? "checked" : ""}>
+                    <span>${esc(this._targetName(svc))}</span>
+                    <span class="muted svc">${esc(svc)}</span>
+                  </label>`
+                )
+                .join("")}</div>`
+            : `<p class="hint">No notify services found in Home Assistant.</p>`
+        }
+        <p class="hint" data-hint="services">${
+          st.services.length
+            ? "Tasks set to “List default” go to these devices."
+            : "No devices: tasks set to “List default” won't send notifications."
+        }</p>
+
+        <h3 class="section">“${esc(st.labels.later.trim() || "Later")}” reminds again after</h3>
+        <div class="later-custom">
+          <input name="later_value" type="number" min="1" step="1" inputmode="numeric" value="${esc(st.later_value)}" aria-label="Amount">
+          <select name="later_unit" aria-label="Unit">
+            ${Object.keys(LATER_UNITS)
+              .map((u) => `<option value="${u}" ${st.later_unit === u ? "selected" : ""}>${{ min: "minutes", h: "hours", d: "days" }[u]}</option>`)
+              .join("")}
+          </select>
+        </div>
+
+        <div class="error" role="alert" ${st.error ? "" : "hidden"}>${esc(st.error || "")}</div>
+        <div class="dialog-actions">
+          <button type="button" class="btn text" data-close>Cancel</button>
+          <button type="submit" class="btn primary">Save</button>
+        </div>
+      </form>`;
+
+    const form = dlg.querySelector("form");
+    const onInput = (e) => {
+      const el = e.target;
+      if (el.dataset.service) {
+        const set = new Set(st.services);
+        el.checked ? set.add(el.dataset.service) : set.delete(el.dataset.service);
+        st.services = all.filter((x) => set.has(x));
+        dlg.querySelector('[data-hint="services"]').textContent = st.services.length
+          ? "Tasks set to “List default” go to these devices."
+          : "No devices: tasks set to “List default” won't send notifications.";
+      } else if (el.name in st.labels) {
+        st.labels[el.name] = el.value;
+        const prev = dlg.querySelector(`[data-preview="${el.name}"]`);
+        if (prev) prev.textContent = el.value.trim() || ACTIONS[el.name].label;
+      } else if (el.name === "later_value" || el.name === "later_unit") {
+        st[el.name] = el.value;
+      }
+      if (st.error) {
+        st.error = null;
+        const err = dlg.querySelector(".error");
+        err.hidden = true;
+      }
+    };
+    form.addEventListener("input", onInput);
+    form.addEventListener("change", onInput);
+    form.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      this._saveSettings();
+    });
+  }
+
+  async _saveSettings() {
+    const st = this._settings;
+    const dlg = this.shadowRoot.querySelector(".settings");
+    const minutes = Math.round(parseFloat(st.later_value) * LATER_UNITS[st.later_unit]);
+    const fail = (msg) => {
+      st.error = msg;
+      const err = dlg.querySelector(".error");
+      err.textContent = msg;
+      err.hidden = false;
+    };
+    if (!(minutes >= 1 && minutes <= MAX_LATER)) return fail("The delay must be between 1 minute and 7 days.");
+    const submit = dlg.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    submit.textContent = "Saving…";
+    try {
+      await this._hass.callWS({
+        type: "recurring_todo/settings/save",
+        entry_id: this._entryId,
+        notify_services: st.services,
+        later_minutes: minutes,
+        labels: { done: st.labels.done, later: st.labels.later, skip: st.labels.skip },
+      });
+      dlg.close();
+      this._toast("Settings saved");
+      this._loadLists({ quiet: true });
+    } catch (err) {
+      submit.disabled = false;
+      submit.textContent = "Save";
+      fail(err?.code === "unauthorized" ? "Only administrators can change list settings." : err?.message || "Couldn't save the settings.");
+    }
+  }
+
   _confirmClearHistory() {
     const dlg = this.shadowRoot.querySelector(".confirm");
     const list = this._currentList();
@@ -639,6 +802,9 @@ class RecurringTodoPanel extends HTMLElement {
       case "filter":
         this._historyFilter = btn.dataset.filter;
         this._renderMain();
+        break;
+      case "settings":
+        this._openSettings();
         break;
       case "clear-history":
         this._confirmClearHistory();
@@ -1202,6 +1368,21 @@ const STYLES = `
   dialog form { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
   .confirm { width: min(400px, calc(100vw - 32px)); }
   .confirm p { margin: 0; line-height: 1.5; }
+  .head-actions { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .settings form h3.section { font-size: 15px; font-weight: 600; margin: 8px 0 -6px; }
+  .settings .hint.first { margin: -8px 0 0; }
+  .settings .hint { margin: -6px 0 0; }
+  .row.three { grid-template-columns: repeat(3, 1fr); }
+  .notif-preview {
+    border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px;
+    background: var(--secondary-background-color, rgba(0,0,0,.05)); border: 1px solid var(--rt-divider);
+  }
+  .np-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--rt-muted); }
+  .np-head svg { width: 14px; height: 14px; color: var(--rt-primary); }
+  .np-title { font-size: 14px; font-weight: 600; margin-top: 2px; }
+  .np-body { font-size: 14px; }
+  .np-actions { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px; }
+  .np-actions span { font-size: 13px; font-weight: 600; color: var(--rt-primary); overflow-wrap: anywhere; }
   .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
   .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -1271,7 +1452,7 @@ const STYLES = `
     dialog.confirm { height: auto; border-radius: 24px; margin: auto; width: calc(100vw - 32px); }
     dialog form { padding: 20px 16px; min-height: 100%; }
     .editor .dialog-actions { margin-top: auto; }
-    .row { grid-template-columns: 1fr; }
+    .row, .row.three { grid-template-columns: 1fr; }
   }
 `;
 

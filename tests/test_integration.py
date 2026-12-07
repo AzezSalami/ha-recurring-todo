@@ -108,33 +108,12 @@ async def test_persistence_and_catch_up(hass, entry, notify_calls, freezer):
     assert attrs[0]["next_due"].startswith("2027-01-01T09:00")
 
 
-async def test_options_flow_add_remove(hass, entry):
+async def test_configure_points_to_page(hass, entry):
+    """Settings → Configure only says where tasks and list settings are now."""
     r = await hass.config_entries.options.async_init(entry.entry_id)
-    assert r["type"] is FlowResultType.MENU
-    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "add_task"})
-    r = await hass.config_entries.options.async_configure(
-        r["flow_id"],
-        {"name": "Filter", "frequency": "monthly", "interval": 3, "day_of_month": 15,
-         "time": "10:00:00", "notify": True},
-    )
-    assert r["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
-    attrs = hass.states.get(ENTITY).attributes["recurring_tasks"]
-    assert attrs[0]["name"] == "Filter" and attrs[0]["next_due"].startswith("2026-12-15T10:00")
-
-    r = await hass.config_entries.options.async_init(entry.entry_id)
-    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "add_task"})
-    r = await hass.config_entries.options.async_configure(
-        r["flow_id"], {"name": "Weekly", "frequency": "weekly", "interval": 1, "time": "10:00:00", "notify": True})
-    assert r["errors"] == {"weekdays": "weekdays_required"}
-
-    tid = entry.runtime_data.find_task("Filter")["task_id"]
-    r = await hass.config_entries.options.async_init(entry.entry_id)
-    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "remove_task"})
-    r = await hass.config_entries.options.async_configure(r["flow_id"], {"tasks": [tid]})
-    assert r["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
-    assert hass.states.get(ENTITY).attributes["recurring_tasks"] == []
+    assert r["type"] is FlowResultType.ABORT
+    assert r["reason"] == "use_page"
+    assert entry.options == {"notify_services": ["notify.mobile_app_phone"], "later_minutes": 30}
 
 
 async def test_ui_add_and_complete_item(hass, entry):

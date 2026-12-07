@@ -194,6 +194,10 @@ class RecurringTodoManager:
 
         return _remove
 
+    async def async_settings_changed(self) -> None:
+        """The list's settings (devices, Later delay, button words) changed."""
+        await self._async_changed()
+
     async def _async_changed(self) -> None:
         await self.async_save()
         for update in list(self._listeners):

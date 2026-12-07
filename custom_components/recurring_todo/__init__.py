@@ -51,8 +51,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: RecurringTodoConfigEntry
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload when settings change."""
-    await hass.config_entries.async_reload(entry.entry_id)
+    """Settings changed: no reload needed, the list reads them live.
+
+    Just tell the entity and any open Recurring To-do pages to refresh.
+    """
+    await entry.runtime_data.async_settings_changed()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: RecurringTodoConfigEntry) -> bool:

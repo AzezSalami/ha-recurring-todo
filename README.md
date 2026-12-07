@@ -30,7 +30,7 @@ The buttons need the **Home Assistant Companion app** (Android or iOS). Other no
 
 ## Adding recurring tasks
 
-### From the Recurring To-do page (easiest)
+### From the Recurring To-do page
 After installing, a **Recurring To-do** page appears in the sidebar. It shows every recurring task with its schedule and when it's next due. From there you can:
 
 - **Add task**: name, Daily / Weekly / Monthly, "every N", weekdays or day of month, time, optional start date and notes, and whether to send a notification. A line at the bottom shows the schedule in plain words before you save.
@@ -49,8 +49,14 @@ What the fields mean:
 - **"Later" reminds again after**: *List default* uses the delay set for the list (60 min unless you changed it). Pick 15 min, 30 min, 1 h, 2 h or 4 h, or *Other…* for any time from 1 minute to 7 days, e.g. 10 min for the laundry and 1 day for the air filter.
 - **Send to**: *List default* sends to the devices you picked when you set up the list. *Choose devices* sends this task only to the devices you tick, e.g. the cat-feeding reminder to one phone and the bins to everyone. Each card shows where its notifications go.
 
-### Changing the button words
-**Settings → Devices & Services → Recurring To-do → Configure → Notification settings** has a text field for each button. Type your own words, e.g. *Klaar* / *Straks* / *Vandaag niet*, or *Fed the cat* / *In 10 min* / *Skip*. Leave a field empty to go back to the default (*Done*, *Later*, *Not doing*). Each list has its own words. They're used for new notifications, and the Recurring To-do page uses them too. Notifications already on a phone keep their old words, but their buttons still work.
+### List settings: button words, devices and the "Later" delay
+The **List settings** button (next to **Add task** on the Recurring To-do page, admins only) sets things for the whole list:
+
+- **Button words**: a text field for each button. Type your own words, e.g. *Klaar* / *Straks* / *Vandaag niet*, or *Fed the cat* / *In 10 min* / *Skip*. A preview shows how the notification will look. Leave a field empty to go back to the default (*Done*, *Later*, *Not doing*). Notifications already on a phone keep their old words, but their buttons still work.
+- **Send notifications to**: the devices that tasks set to *List default* go to.
+- **"Later" reminds again after**: the delay for tasks set to *List default*, from 1 minute to 7 days.
+
+Each list has its own settings. They apply right away, without reloading the integration. This page is the only place to change them after the list is created.
 
 ### Who did what: the History tab
 The **History** tab on the Recurring To-do page lists every press of **Done**, **Later** and **Not doing**, and every notification swiped away on Android, newest first and grouped by day:
@@ -66,7 +72,7 @@ Filter by Done / Later / Not doing, and see how quickly reminders are usually an
 
 The presses also show up in Home Assistant's own **Logbook**, e.g. "Anna marked “Water plants” as done on Anna's iPhone".
 
-**Settings → Devices & Services → Recurring To-do → Configure** has the same options as plain forms: **Add**, **Edit**, **Remove** recurring tasks, and the notification settings.
+**Settings → Devices & Services → Recurring To-do → Configure** no longer has its own forms: it points you to the Recurring To-do page, where tasks and list settings are managed.
 
 ### From automations / scripts
 

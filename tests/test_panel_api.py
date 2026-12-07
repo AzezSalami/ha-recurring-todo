@@ -1,7 +1,6 @@
-"""Tests for the WebSocket API behind the sidebar panel, and the options-flow edit step."""
+"""Tests for the WebSocket API behind the sidebar panel."""
 
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
 
 from .conftest import DOMAIN, ENTITY
 from .test_integration import items
@@ -94,34 +93,6 @@ async def test_ws_create_edit_run_delete(hass: HomeAssistant, entry, hass_ws_cli
     assert r["error"]["code"] == "not_found"
 
 
-async def test_options_flow_edit(hass: HomeAssistant, entry):
-    manager = entry.runtime_data
-    task = await manager.async_add_task(
-        {"name": "Filter", "frequency": "monthly", "interval": 3, "day_of_month": 15, "time": "10:00:00"}
-    )
-    r = await hass.config_entries.options.async_init(entry.entry_id)
-    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "edit_task"})
-    assert r["step_id"] == "edit_task"
-    r = await hass.config_entries.options.async_configure(r["flow_id"], {"task": task["task_id"]})
-    assert r["step_id"] == "edit_task_details"
-    r = await hass.config_entries.options.async_configure(
-        r["flow_id"],
-        {"name": "Filter", "frequency": "weekly", "interval": 1, "time": "10:00:00", "notify": True},
-    )
-    assert r["errors"] == {"weekdays": "weekdays_required"}
-    r = await hass.config_entries.options.async_configure(
-        r["flow_id"],
-        {"name": "Filter", "frequency": "weekly", "interval": 1, "weekdays": ["sat"],
-         "time": "10:00:00", "notify": True},
-    )
-    assert r["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
-    t = manager.tasks[task["task_id"]]
-    assert t["frequency"] == "weekly" and "day_of_month" not in t
-    assert t["next_due"].startswith("2026-11-21T10:00")
-    assert hass.states.get(ENTITY).attributes["recurring_tasks"][0]["frequency"] == "weekly"
-
-
 async def test_per_task_devices(hass: HomeAssistant, entry, notify_calls, hass_ws_client):
     """A task can notify its own devices instead of the list's default."""
     from pytest_homeassistant_custom_component.common import async_mock_service
@@ -192,16 +163,14 @@ async def test_add_task_service_with_devices(hass: HomeAssistant, entry):
 
 async def test_button_words(hass: HomeAssistant, entry, notify_calls, hass_ws_client):
     """Each list can use its own words on the notification buttons."""
-    r = await hass.config_entries.options.async_init(entry.entry_id)
-    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "settings"})
-    assert r["step_id"] == "settings"
-    r = await hass.config_entries.options.async_configure(
-        r["flow_id"],
-        {"notify_services": ["notify.mobile_app_phone"], "later_minutes": 30,
-         "label_done": "  Klaar ", "label_later": "Snooze   it", "label_skip": ""},
-    )
-    assert r["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()  # settings changed -> the list reloads
+    client = await hass_ws_client(hass)
+    r = await _ws(client, {
+        "type": f"{DOMAIN}/settings/save", "entry_id": entry.entry_id,
+        "notify_services": ["notify.mobile_app_phone"], "later_minutes": 30,
+        "labels": {"done": "  Klaar ", "later": "Snooze   it", "skip": ""},
+    })
+    assert r["success"]
+    await hass.async_block_till_done()
     # Extra spaces are tidied, an empty field means the default word
     assert entry.options == {"notify_services": ["notify.mobile_app_phone"], "later_minutes": 30,
                              "label_done": "Klaar", "label_later": "Snooze it"}
@@ -215,16 +184,68 @@ async def test_button_words(hass: HomeAssistant, entry, notify_calls, hass_ws_cl
     # The action ids don't change, so the buttons work as before
     assert [a["action"].split("_")[1] for a in actions] == ["DONE", "LATER", "SKIP"]
 
-    client = await hass_ws_client(hass)
     r = await _ws(client, {"type": f"{DOMAIN}/lists"})
     assert r["result"][0]["labels"] == {"done": "Klaar", "later": "Snooze it", "skip": "Not doing"}
 
     # Words that are left as the default are not stored
-    r = await hass.config_entries.options.async_init(entry.entry_id)
-    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "settings"})
-    r = await hass.config_entries.options.async_configure(
-        r["flow_id"],
-        {"notify_services": [], "later_minutes": 60, "label_done": "Done"},
-    )
+    r = await _ws(client, {
+        "type": f"{DOMAIN}/settings/save", "entry_id": entry.entry_id,
+        "notify_services": [], "later_minutes": 60, "labels": {"done": "Done"},
+    })
+    assert r["success"]
     await hass.async_block_till_done()
     assert entry.options == {"notify_services": [], "later_minutes": 60}
+
+
+async def test_settings_from_the_page(hass: HomeAssistant, entry, notify_calls, hass_ws_client, hass_admin_user):
+    """The Recurring To-do page saves the list settings without a reload."""
+    manager = entry.runtime_data
+    client = await hass_ws_client(hass)
+    r = await _ws(client, {"type": f"{DOMAIN}/subscribe", "entry_id": entry.entry_id})
+    sub_id = r["id"]
+
+    await client.send_json_auto_id({
+        "type": f"{DOMAIN}/settings/save", "entry_id": entry.entry_id,
+        "notify_services": ["mobile_app_phone", "notify.mobile_app_tablet"],
+        "later_minutes": 45,
+        "labels": {"done": "Klaar", "later": "", "skip": " Vandaag   niet "},
+    })
+    # The open page is told to refresh, then gets the saved settings back
+    msgs = [await client.receive_json(), await client.receive_json()]
+    assert any(m["id"] == sub_id and m["type"] == "event" for m in msgs)
+    result = next(m for m in msgs if m["type"] == "result")
+    assert result["success"]
+    await hass.async_block_till_done()
+
+    assert entry.options == {
+        "notify_services": ["mobile_app_phone", "notify.mobile_app_tablet"],
+        "later_minutes": 45, "label_done": "Klaar", "label_skip": "Vandaag niet",
+    }
+    # Applied without reloading the list
+    assert entry.runtime_data is manager
+    assert manager.labels == {"label_done": "Klaar", "label_later": "Later", "label_skip": "Vandaag niet"}
+    assert manager.later_minutes == 45
+
+    r = await _ws(client, {"type": f"{DOMAIN}/lists"})
+    assert r["result"][0]["labels"] == {"done": "Klaar", "later": "Later", "skip": "Vandaag niet"}
+    assert r["result"][0]["later_minutes"] == 45
+
+    task = await manager.async_add_task({"name": "Plants", "frequency": "daily"})
+    await manager.async_run_task(task["task_id"])
+    await hass.async_block_till_done()
+    sent = [c for c in notify_calls if c.data["message"] == "Plants"][-1]
+    assert [a["title"] for a in sent.data["data"]["actions"]] == ["Klaar", "Later", "Vandaag niet"]
+
+    # Bad values and non-admins are refused
+    r = await _ws(client, {
+        "type": f"{DOMAIN}/settings/save", "entry_id": entry.entry_id,
+        "notify_services": [], "later_minutes": 0,
+    })
+    assert not r["success"]
+    hass_admin_user.groups = []
+    r = await _ws(client, {
+        "type": f"{DOMAIN}/settings/save", "entry_id": entry.entry_id,
+        "notify_services": [], "later_minutes": 30,
+    })
+    assert r["error"]["code"] == "unauthorized"
+    assert entry.options["later_minutes"] == 45
